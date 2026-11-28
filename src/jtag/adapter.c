@@ -92,6 +92,10 @@ static void sync_adapter_reset_with_gpios(void)
 		adapter_config.gpios[ADAPTER_GPIO_IDX_SRST].drive = ADAPTER_GPIO_DRIVE_MODE_PUSH_PULL;
 	else
 		adapter_config.gpios[ADAPTER_GPIO_IDX_SRST].drive = ADAPTER_GPIO_DRIVE_MODE_OPEN_DRAIN;
+	if ((cfg & RESET_CNCT_UNDER_SRST) && (cfg & RESET_SRST_NO_GATING))
+		adapter_config.gpios[ADAPTER_GPIO_IDX_SRST].init_state = ADAPTER_GPIO_INIT_STATE_ACTIVE;
+	else
+		adapter_config.gpios[ADAPTER_GPIO_IDX_SRST].init_state = ADAPTER_GPIO_INIT_STATE_INACTIVE;
 	if (cfg & RESET_TRST_OPEN_DRAIN)
 		adapter_config.gpios[ADAPTER_GPIO_IDX_TRST].drive = ADAPTER_GPIO_DRIVE_MODE_OPEN_DRAIN;
 	else
@@ -884,9 +888,9 @@ static COMMAND_HELPER(helper_adapter_gpio_print_config, enum adapter_gpio_config
 {
 	struct adapter_gpio_config *gpio_config = &adapter_config.gpios[gpio_idx];
 	const char *active_state = gpio_config->active_low ? "low" : "high";
-	const char *dir = "";
+	const char *dir;
 	const char *drive = "";
-	const char *pull = "";
+	const char *pull;
 	const char *init_state = "";
 	const char *exit_state = "";
 
@@ -904,6 +908,9 @@ static COMMAND_HELPER(helper_adapter_gpio_print_config, enum adapter_gpio_config
 		break;
 	case ADAPTER_GPIO_DIRECTION_BIDIRECTIONAL:
 		dir = "bidirectional";
+		break;
+	default:
+		dir = "";
 		break;
 	}
 
@@ -930,6 +937,9 @@ static COMMAND_HELPER(helper_adapter_gpio_print_config, enum adapter_gpio_config
 		break;
 	case ADAPTER_GPIO_PULL_DOWN:
 		pull = ", pull-down";
+		break;
+	default:
+		pull = "";
 		break;
 	}
 
