@@ -347,6 +347,9 @@ static bool is_known_standard_csr(unsigned int csr_num)
 
 bool riscv_reg_impl_gdb_regno_exist(const struct target *target, uint32_t regno)
 {
+	if (riscv_private_config(target)->target_profile == RISCV_TARGET_PROFILE_NIOSV_G)
+		return riscv_niosv_g_reg_exists(regno, riscv_supports_extension(target, 'F'));
+
 	switch (regno) {
 	case GDB_REGNO_VLENB:
 	case GDB_REGNO_MTOPI:

@@ -107,6 +107,11 @@ static int assume_reg_exist(struct target *target, uint32_t regno)
 static int examine_xlen(struct target *target)
 {
 	RISCV_INFO(r);
+	if (riscv_private_config(target)->target_profile == RISCV_TARGET_PROFILE_NIOSV_G) {
+		/* Nios V/g only supports 32-bit abstract register commands. */
+		r->xlen = 32;
+		return ERROR_OK;
+	}
 	unsigned int cmderr;
 
 	const uint32_t command = riscv013_access_register_command(target,
@@ -126,6 +131,11 @@ static int examine_xlen(struct target *target)
 static int examine_vlenb(struct target *target)
 {
 	RISCV_INFO(r);
+	if (riscv_private_config(target)->target_profile == RISCV_TARGET_PROFILE_NIOSV_G) {
+		/* Do not access a nonexistent vector CSR or modify mstatus.VS. */
+		r->vlenb = 0;
+		return init_cache_entry(target, GDB_REGNO_VLENB);
+	}
 
 	/* Reading "vlenb" requires "mstatus.vs" to be set, so "mstatus" should
 	 * be accessible.*/
@@ -290,6 +300,23 @@ static int examine_misa(struct target *target)
 	if (res != ERROR_OK)
 		return res;
 
+	if (riscv_private_config(target)->target_profile == RISCV_TARGET_PROFILE_NIOSV_G) {
+		riscv_reg_t verified_misa;
+		/* Bypass the cache and write-based extension discovery. Never publish
+		 * an RV32E or vector register map after a bad or unstable CSR read.
+		 */
+		res = riscv013_get_register(target, &verified_misa, GDB_REGNO_MISA);
+		if (res != ERROR_OK)
+			return res;
+		if (misa != verified_misa || !riscv_niosv_g_misa_valid(misa)) {
+			LOG_TARGET_ERROR(target, "Nios V/g profile requires stable RV32IM[F] misa reads; "
+					"read 0x%" PRIx64 " and 0x%" PRIx64, misa, verified_misa);
+			return ERROR_FAIL;
+		}
+		r->misa = misa;
+		return ERROR_OK;
+	}
+
 	res = check_misa_mxl(target, misa);
 	if (res != ERROR_OK)
 		return res;
@@ -308,6 +335,13 @@ static int examine_misa(struct target *target)
 
 static int examine_mtopi(struct target *target)
 {
+	if (riscv_private_config(target)->target_profile == RISCV_TARGET_PROFILE_NIOSV_G) {
+		/* CLINT does not implement the AIA top-interrupt CSRs. */
+		int res = init_cache_entry(target, GDB_REGNO_MTOPI);
+		if (res != ERROR_OK)
+			return res;
+		return init_cache_entry(target, GDB_REGNO_MTOPEI);
+	}
 	/* Assume the registers exist */
 	int res = assume_reg_exist(target, GDB_REGNO_MTOPI);
 	if (res != ERROR_OK)

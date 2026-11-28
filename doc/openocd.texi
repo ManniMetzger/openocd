@@ -12154,6 +12154,28 @@ configure the @code{cetrig} in the dcsr register. Defaults to @option{on}.
 @end itemize
 
 @itemize
+@item @code{-target-profile} @option{generic}|@option{niosv-g} -- selects
+the register-discovery profile. Defaults to @option{generic}. Configure this
+option before @command{init}; @code{cget} remains available afterwards.
+
+The @option{niosv-g} profile targets little-endian RV32IM Nios V/g cores with
+CLINT and an optional single-precision FPU. It requires two equal, read-only
+@code{misa} reads matching RV32IM or RV32IMF and exposes all 32 integer registers.
+It skips 64-bit register discovery, write-based @code{misa} detection (regardless
+of @code{-detect-misa}), vector discovery, and AIA top-interrupt probes.
+Only base machine, debug, trigger, and identification CSRs are exposed;
+floating-point registers/CSRs require @code{misa.F}. Timer registers are
+memory-mapped, not counter CSRs. Explicit @command{riscv expose_csrs},
+@command{riscv expose_custom}, and @command{riscv hide_csrs} still apply for
+documented optional ECC, shadow, or implementation-specific registers.
+CLIC and other ISA configurations should use @option{generic}.
+
+@example
+target create cpu riscv -chain-position chip.cpu -target-profile niosv-g
+# Alternatively, after target creation and before init:
+cpu configure -target-profile niosv-g
+@end example
+
 @item @code{-detect-misa} @option{off}|@option{on} -- determines whether OpenOCD
 should detect all supported misa extensions. Defaults to @option{on}.
 

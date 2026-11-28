@@ -8,6 +8,7 @@ struct riscv_program;
 #include <stdint.h>
 #include "opcodes.h"
 #include "gdb_regs.h"
+#include "riscv_niosv.h"
 #include "jtag/jtag.h"
 #include "target/semihosting_common.h"
 #include "target/target.h"
@@ -407,6 +408,7 @@ static inline riscv_reg_t riscv_priv_mode_to_prv(enum riscv_priv_mode mode)
 }
 
 struct riscv_private_config {
+	enum riscv_target_profile target_profile;
 	bool dcsr_ebreak_fields[N_RISCV_MODE];
 	bool dcsr_cetrig;
 	bool detect_misa;

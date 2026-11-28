@@ -647,7 +647,14 @@ static int riscv_jim_configure_group(struct jim_getopt_info *goi,
 	return JIM_OK;
 }
 
+static const struct jim_nvp nvp_target_profiles[] = {
+	{ .name = "generic", .value = RISCV_TARGET_PROFILE_GENERIC },
+	{ .name = "niosv-g", .value = RISCV_TARGET_PROFILE_NIOSV_G },
+	{ .name = NULL, .value = -1 }
+};
+
 enum riscv_cfg_opts {
+	RISCV_CFG_TARGET_PROFILE,
 	RISCV_CFG_EBREAK,
 	RISCV_CFG_CETRIG,
 	RISCV_CFG_DETECT_MISA,
@@ -658,6 +665,7 @@ enum riscv_cfg_opts {
 };
 
 static struct jim_nvp nvp_config_opts[] = {
+	{ .name = "-target-profile", .value = RISCV_CFG_TARGET_PROFILE },
 	{ .name = "-ebreak", .value = RISCV_CFG_EBREAK },
 	{ .name = "-cetrig", .value = RISCV_CFG_CETRIG },
 	{ .name = "-detect-misa", .value = RISCV_CFG_DETECT_MISA },
@@ -696,6 +704,24 @@ static int riscv_jim_configure(struct target *target,
 		return JIM_ERR;
 	}
 	switch (n->value) {
+	case RISCV_CFG_TARGET_PROFILE:
+		if (goi->is_configure) {
+			if (current_command_context(goi->interp)->mode != COMMAND_CONFIG) {
+				Jim_SetResultString(goi->interp, "Target profile must be configured before init", -1);
+				return JIM_ERR;
+			}
+			struct jim_nvp *profile;
+			e = jim_getopt_nvp(goi, nvp_target_profiles, &profile);
+			if (e != JIM_OK) {
+				jim_getopt_nvp_unknown(goi, nvp_target_profiles, /*hadprefix*/ true);
+				return e;
+			}
+			config->target_profile = profile->value;
+		} else {
+			Jim_SetResultString(goi->interp,
+					jim_nvp_value2name_simple(nvp_target_profiles, config->target_profile)->name, -1);
+		}
+		break;
 	case RISCV_CFG_EBREAK:
 		return goi->is_configure
 			? jim_configure_ebreak(config, goi)
@@ -5717,6 +5743,8 @@ COMMAND_HANDLER(handle_info)
 
 	/* This output format can be fed directly into TCL's "array set". */
 
+	command_print(CMD, "%-21s %s", "hart.target_profile",
+			jim_nvp_value2name_simple(nvp_target_profiles, riscv_private_config(target)->target_profile)->name);
 	riscv_print_info_line(CMD, "hart", "xlen", riscv_xlen(target));
 
 	const bool trigger_count_available =
