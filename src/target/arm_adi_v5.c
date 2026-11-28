@@ -655,13 +655,14 @@ static int mem_ap_read(struct adiv5_ap *ap, uint8_t *buffer, uint32_t size, uint
 		if (retval != ERROR_OK)
 			break;
 
-
 		unsigned int drw_ops = DIV_ROUND_UP(this_size, 4);
 		while (drw_ops--) {
 			retval = dap_queue_ap_read(ap, MEM_AP_REG_DRW(dap), read_ptr++);
 			if (retval != ERROR_OK)
 				break;
 		}
+		if (retval != ERROR_OK)
+			break;
 
 		nbytes -= this_size;
 		if (addrinc)
@@ -791,7 +792,6 @@ int dap_dp_init(struct adiv5_dap *dap)
 	LOG_DEBUG("%s", adiv5_dap_name(dap));
 
 	dap->do_reconnect = false;
-	dap_invalidate_cache(dap);
 
 	/*
 	 * Early initialize dap->dp_ctrl_stat.
@@ -882,6 +882,7 @@ int dap_dp_init_or_reconnect(struct adiv5_dap *dap)
 		/* dap connect calls dap_dp_init() after transport dependent initialization */
 		return dap->ops->connect(dap);
 	} else {
+		dap_invalidate_cache(dap);
 		return dap_dp_init(dap);
 	}
 }
@@ -1493,7 +1494,7 @@ static const struct dap_part_nums {
 	{ ARM_ID, 0x4c4, "Cortex-M4 ROM",              "(ROM Table)", },
 	{ ARM_ID, 0x4c7, "Cortex-M7 PPB ROM",          "(Private Peripheral Bus ROM Table)", },
 	{ ARM_ID, 0x4c8, "Cortex-M7 ROM",              "(ROM Table)", },
-	{ ARM_ID, 0x4c9, "STAR ROM",                   "(ROM Table)", },
+	{ ARM_ID, 0x4c9, "Cortex-M33 or STAR ROM",     "(ROM Table)", },
 	{ ARM_ID, 0x4e0, "Cortex-A35 ROM",             "(v7 Memory Map ROM Table)", },
 	{ ARM_ID, 0x4e4, "Cortex-A76 ROM",             "(ROM Table)", },
 	{ ARM_ID, 0x906, "CoreSight CTI",              "(Cross Trigger)", },
@@ -1572,7 +1573,7 @@ static const struct dap_part_nums {
 	{ ARM_ID, 0xd0c, "Neoverse N1",                "(Debug Unit)", },
 	{ ARM_ID, 0xd13, "Cortex-R52 Debug",           "(Debug Unit)", },
 	{ ARM_ID, 0xd16, "Cortex-R52+ Debug",          "(Debug Unit)", },
-	{ ARM_ID, 0xd21, "STAR Debug",                 "(Debug Unit)", },
+	{ ARM_ID, 0xd21, "Cortex-M33 or STAR Debug",   "(Debug Unit)", },
 	{ ARM_ID, 0xd22, "Cortex-M55 Debug",           "(Debug Unit)", },
 	{ ARM_ID, 0xd43, "Cortex-A65AE Debug",         "(Debug Unit)", },
 	{ ARM_ID, 0xd49, "Neoverse N2",                "(Debug Unit)", },

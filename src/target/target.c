@@ -797,17 +797,30 @@ int target_run_algorithm(struct target *target,
 		retval = ERROR_TARGET_NOT_EXAMINED;
 		goto done;
 	}
-	if (!target->type->run_algorithm) {
+	if (!target->type->run_algorithm &&
+			!(target->type->start_algorithm && target->type->wait_algorithm)) {
 		LOG_ERROR("Target type '%s' does not support %s",
 				target_type_name(target), __func__);
 		goto done;
 	}
 
 	target->running_alg = true;
-	retval = target->type->run_algorithm(target,
-			num_mem_params, mem_params,
-			num_reg_params, reg_param,
-			entry_point, exit_point, timeout_ms, arch_info);
+	if (target->type->run_algorithm) {
+		retval = target->type->run_algorithm(target,
+				num_mem_params, mem_params,
+				num_reg_params, reg_param,
+				entry_point, exit_point, timeout_ms, arch_info);
+	} else {
+		retval = target->type->start_algorithm(target,
+				num_mem_params, mem_params,
+				num_reg_params, reg_param,
+				entry_point, exit_point, arch_info);
+		if (retval == ERROR_OK)
+			retval = target->type->wait_algorithm(target,
+					num_mem_params, mem_params,
+					num_reg_params, reg_param,
+					exit_point, timeout_ms, arch_info);
+	}
 	target->running_alg = false;
 
 done:
@@ -3658,6 +3671,10 @@ COMMAND_HANDLER(handle_load_image_command)
 	image_size = 0x0;
 	retval = ERROR_OK;
 	for (unsigned int i = 0; i < image.num_sections; i++) {
+		retval = CALL_COMMAND_HANDLER(detect_breakpoints_in_section, target, image.sections[i]);
+		if (retval != ERROR_OK)
+			return retval;
+
 		buffer = malloc(image.sections[i].size);
 		if (!buffer) {
 			command_print(CMD,
@@ -3937,6 +3954,37 @@ COMMAND_HANDLER(handle_verify_image_command)
 COMMAND_HANDLER(handle_test_image_command)
 {
 	return CALL_COMMAND_HANDLER(handle_verify_image_command_internal, IMAGE_TEST);
+}
+
+COMMAND_HANDLER(handle_calculate_checksum_command)
+{
+	if (CMD_ARGC != 2)
+		return ERROR_COMMAND_SYNTAX_ERROR;
+
+	struct target *target = get_current_target_or_null(CMD_CTX);
+
+	if (!target) {
+		command_print(CMD, "no target selected");
+		return ERROR_FAIL;
+	}
+
+	target_addr_t address;
+	COMMAND_PARSE_ADDRESS(CMD_ARGV[0], address);
+
+	uint32_t length;
+	COMMAND_PARSE_NUMBER(u32, CMD_ARGV[1], length);
+
+	uint32_t checksum;
+	int retval = target_checksum_memory(target, address, length, &checksum);
+
+	if (retval != ERROR_OK) {
+		command_print(CMD, "checksum calculation failed");
+		return retval;
+	}
+
+	command_print(CMD, "0x%" PRIx32, checksum);
+
+	return ERROR_OK;
 }
 
 static int handle_bp_command_list(struct command_invocation *cmd)
@@ -5708,6 +5756,12 @@ static const struct command_registration target_instance_command_handlers[] = {
 		.usage = "address width data ['phys']",
 	},
 	{
+		.name = "calculate_checksum",
+		.handler = handle_calculate_checksum_command,
+		.mode = COMMAND_EXEC,
+		.usage = "address size",
+	},
+	{
 		.name = "eventlist",
 		.handler = handle_target_event_list,
 		.mode = COMMAND_EXEC,
@@ -6222,6 +6276,8 @@ COMMAND_HANDLER(handle_fast_load_image_command)
 	target_addr_t min_address = 0;
 	target_addr_t max_address = -1;
 
+	LOG_WARNING("DEPRECATED! command 'fast_load_image' will be removed in the future, use 'load_image' or 'write_memory' instead");
+
 	struct image image;
 
 	int retval = CALL_COMMAND_HANDLER(parse_load_image_command,
@@ -6318,6 +6374,8 @@ COMMAND_HANDLER(handle_fast_load_image_command)
 
 COMMAND_HANDLER(handle_fast_load_command)
 {
+	LOG_WARNING("DEPRECATED! command 'fast_load' will be removed in the future, use 'load_image' or 'write_memory' instead");
+
 	if (CMD_ARGC > 0)
 		return ERROR_COMMAND_SYNTAX_ERROR;
 	if (!fastload) {
@@ -6328,8 +6386,19 @@ COMMAND_HANDLER(handle_fast_load_command)
 	int64_t ms = timeval_ms();
 	int size = 0;
 	int retval = ERROR_OK;
+
+	struct target *target = get_current_target(CMD_CTX);
 	for (i = 0; i < fastload_num; i++) {
-		struct target *target = get_current_target(CMD_CTX);
+		struct imagesection section = {
+			.base_address = fastload[i].address,
+			.size = fastload[i].length,
+		};
+		retval = CALL_COMMAND_HANDLER(detect_breakpoints_in_section, target, section);
+		if (retval != ERROR_OK)
+			return retval;
+	}
+
+	for (i = 0; i < fastload_num; i++) {
 		command_print(CMD, "Write to 0x%08x, length 0x%08x",
 					  (unsigned int)(fastload[i].address),
 					  (unsigned int)(fastload[i].length));
@@ -6836,6 +6905,12 @@ static const struct command_registration target_exec_command_handlers[] = {
 		.handler = handle_target_write_memory,
 		.help = "Write Tcl list of 8/16/32/64 bit numbers to target memory",
 		.usage = "address width data ['phys']",
+	},
+	{
+		.name = "calculate_checksum",
+		.handler = handle_calculate_checksum_command,
+		.mode = COMMAND_EXEC,
+		.usage = "address size",
 	},
 	{
 		.name = "debug_reason",
