@@ -148,12 +148,17 @@ static int examine_vlenb(struct target *target)
 	 * https://github.com/riscv/riscv-v-spec/blob/2f68ef7256d6ec53e4d2bd7cb12862f406d64e34/v-spec.adoc?plain=1#L67-L72 */
 	const unsigned int vlen_max = 65536;
 	const unsigned int vlenb_max = vlen_max / 8;
-	if (vlenb_val > vlenb_max) {
+	/* An unsupported CSR read may succeed with stale abstract-command data.
+	 * VLEN is a power of two, so reject such values before creating the
+	 * vector register description. Do not require misa.V: Zve targets may
+	 * also provide vector registers.
+	 */
+	if (!vlenb_val || vlenb_val > vlenb_max || (vlenb_val & (vlenb_val - 1))) {
 		LOG_TARGET_WARNING(target, "'vlenb == %" PRIu64
-				"' is greater than maximum allowed by specification (%u); vector register access won't work.",
+				"' is invalid (expected a nonzero power of two up to %u); vector register access won't work.",
 				vlenb_val, vlenb_max);
 		r->vlenb = 0;
-		return ERROR_OK;
+		return riscv_reg_impl_set_exist(target, GDB_REGNO_VLENB, false);
 	}
 	assert(vlenb_max <= UINT_MAX);
 	r->vlenb = (unsigned int)vlenb_val;
